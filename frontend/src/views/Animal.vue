@@ -34,9 +34,33 @@
                <template #icon><PlusOutlined /></template>
                新增动物
              </a-button>
+             <a-button
+               v-if="userStore.isAdmin"
+               danger
+               :disabled="selectedRowKeys.length === 0"
+               @click="handleBatchDelete"
+               style="margin-left: 8px"
+             >
+               <template #icon><DeleteOutlined /></template>
+               批量删除 ({{ selectedRowKeys.length }})
+             </a-button>
           </div>
         </div>
       </template>
+
+      <div v-if="userStore.isAdmin && filteredAnimals.length > 0" class="table-toolbar">
+        <label class="toolbar-item">
+          <a-checkbox
+            :checked="isAllSelected"
+            :indeterminate="isIndeterminate"
+            @change="toggleSelectAll"
+          >
+            全选当前结果
+          </a-checkbox>
+        </label>
+        <a-button size="small" type="link" @click="toggleInvert">反选</a-button>
+        <span class="toolbar-count" v-if="selectedRowKeys.length > 0">已选 {{ selectedRowKeys.length }} 项</span>
+      </div>
 
       <a-table 
         :dataSource="filteredAnimals" 
@@ -44,6 +68,7 @@
         :pagination="paginationConfig"
         :loading="loading"
         rowKey="id"
+        :rowSelection="rowSelection"
         @change="handleTableChange"
       >
         <template #bodyCell="{ column, record }">
@@ -148,7 +173,7 @@ import { ref, computed, reactive } from 'vue'
 import { useAnimalStore } from '../stores/animal'
 import { useUserStore } from '../stores/user'
 import { message, Modal } from 'ant-design-vue'
-import { SearchOutlined, ReloadOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import { SearchOutlined, ReloadOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons-vue'
 
 const animalStore = useAnimalStore()
 const userStore = useUserStore()
@@ -160,6 +185,7 @@ const pageSize = ref(10)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const loading = ref(false)
+const selectedRowKeys = ref([])
 
 const form = reactive({
   id: null,
@@ -275,7 +301,56 @@ const handleDelete = (id) => {
     type: 'warning',
     onOk: () => {
       animalStore.deleteAnimal(id)
+      selectedRowKeys.value = selectedRowKeys.value.filter(k => k !== id)
       message.success('删除成功')
+    }
+  })
+}
+
+const allFilteredIds = computed(() => filteredAnimals.value.map(a => a.id))
+const isAllSelected = computed(() => allFilteredIds.value.length > 0 && allFilteredIds.value.every(id => selectedRowKeys.value.includes(id)))
+const isIndeterminate = computed(() => {
+  const selectedInList = allFilteredIds.value.filter(id => selectedRowKeys.value.includes(id))
+  return selectedInList.length > 0 && selectedInList.length < allFilteredIds.value.length
+})
+
+const toggleSelectAll = () => {
+  if (isAllSelected.value) {
+    selectedRowKeys.value = selectedRowKeys.value.filter(id => !allFilteredIds.value.includes(id))
+  } else {
+    const remaining = allFilteredIds.value.filter(id => !selectedRowKeys.value.includes(id))
+    selectedRowKeys.value = [...selectedRowKeys.value, ...remaining]
+  }
+}
+
+const toggleInvert = () => {
+  const inverted = allFilteredIds.value.filter(id => !selectedRowKeys.value.includes(id))
+  const kept = selectedRowKeys.value.filter(id => !allFilteredIds.value.includes(id))
+  selectedRowKeys.value = [...kept, ...inverted]
+}
+
+const rowSelection = computed(() => ({
+  selectedRowKeys: selectedRowKeys.value,
+  onChange: (keys) => {
+    selectedRowKeys.value = keys
+  },
+  columnWidth: 48
+}))
+
+const handleBatchDelete = () => {
+  const ids = [...selectedRowKeys.value]
+  if (ids.length === 0) return
+  Modal.confirm({
+    title: '批量删除确认',
+    content: `确定要删除选中的 ${ids.length} 只动物吗？此操作不可恢复。`,
+    okText: '确定删除',
+    cancelText: '取消',
+    okButtonProps: { danger: true },
+    type: 'warning',
+    onOk: () => {
+      animalStore.batchDelete(ids)
+      selectedRowKeys.value = selectedRowKeys.value.filter(id => !ids.includes(id))
+      message.success(`成功删除 ${ids.length} 条记录`)
     }
   })
 }
@@ -309,5 +384,23 @@ const handleDelete = (id) => {
   font-size: 16px;
   font-weight: 500;
   color: rgba(0, 0, 0, 0.85);
+}
+
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  margin-bottom: 8px;
+}
+
+.toolbar-item {
+  cursor: pointer;
+}
+
+.toolbar-count {
+  color: #1890ff;
+  font-size: 13px;
+  margin-left: auto;
 }
 </style>

@@ -30,10 +30,24 @@
         <div class="card-header">
           <span class="title">动物列表</span>
           <div class="header-actions">
-             <a-button v-if="userStore.isAdmin" type="primary" @click="openDialog()">
-               <template #icon><PlusOutlined /></template>
-               新增动物
-             </a-button>
+             <template v-if="userStore.isAdmin">
+               <a-button type="primary" @click="openDialog()">
+                 <template #icon><PlusOutlined /></template>
+                 新增动物
+               </a-button>
+               <a-button @click="handleSelectAll" style="margin-left: 8px">
+                 <template #icon><CheckSquareOutlined /></template>
+                 全选
+               </a-button>
+               <a-button @click="handleInvertSelection" style="margin-left: 8px">
+                 <template #icon><SwapOutlined /></template>
+                 反选
+               </a-button>
+               <a-button danger :disabled="selectedRowKeys.length === 0" @click="handleBatchDelete" style="margin-left: 8px">
+                 <template #icon><DeleteOutlined /></template>
+                 批量删除{{ selectedRowKeys.length > 0 ? `(${selectedRowKeys.length})` : '' }}
+               </a-button>
+             </template>
           </div>
         </div>
       </template>
@@ -43,6 +57,7 @@
         :columns="columns" 
         :pagination="paginationConfig"
         :loading="loading"
+        :rowSelection="rowSelection"
         rowKey="id"
         @change="handleTableChange"
       >
@@ -148,7 +163,7 @@ import { ref, computed, reactive } from 'vue'
 import { useAnimalStore } from '../stores/animal'
 import { useUserStore } from '../stores/user'
 import { message, Modal } from 'ant-design-vue'
-import { SearchOutlined, ReloadOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import { SearchOutlined, ReloadOutlined, PlusOutlined, DeleteOutlined, CheckSquareOutlined, SwapOutlined } from '@ant-design/icons-vue'
 
 const animalStore = useAnimalStore()
 const userStore = useUserStore()
@@ -160,6 +175,7 @@ const pageSize = ref(10)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const loading = ref(false)
+const selectedRowKeys = ref([])
 
 const form = reactive({
   id: null,
@@ -217,6 +233,47 @@ const handleTableChange = (pagination) => {
 const resetSearch = () => {
   searchQuery.value = ''
   filterType.value = undefined
+}
+
+const rowSelection = computed(() => ({
+  selectedRowKeys: selectedRowKeys.value,
+  onChange: (keys) => {
+    selectedRowKeys.value = keys
+  },
+  getCheckboxProps: () => ({
+    disabled: !userStore.isAdmin
+  })
+}))
+
+const handleSelectAll = () => {
+  selectedRowKeys.value = filteredAnimals.value.map(a => a.id)
+}
+
+const handleInvertSelection = () => {
+  const allKeys = new Set(filteredAnimals.value.map(a => a.id))
+  selectedRowKeys.value = filteredAnimals.value
+    .map(a => a.id)
+    .filter(id => !selectedRowKeys.value.includes(id))
+}
+
+const handleBatchDelete = () => {
+  if (selectedRowKeys.value.length === 0) {
+    message.warning('请先选择要删除的动物')
+    return
+  }
+  Modal.confirm({
+    title: '批量删除确认',
+    content: `确定要删除选中的 ${selectedRowKeys.value.length} 只动物吗？此操作不可恢复。`,
+    okText: '确定删除',
+    okType: 'danger',
+    cancelText: '取消',
+    type: 'warning',
+    onOk: () => {
+      animalStore.batchDeleteAnimals(selectedRowKeys.value)
+      message.success(`成功删除 ${selectedRowKeys.value.length} 只动物`)
+      selectedRowKeys.value = []
+    }
+  })
 }
 
 const getHealthStatusType = (status) => {

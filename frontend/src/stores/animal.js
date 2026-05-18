@@ -102,6 +102,11 @@ export const useAnimalStore = defineStore('animal', () => {
     saveState()
   }
 
+  function deleteAnimals(ids) {
+    animals.value = animals.value.filter(a => !ids.includes(a.id))
+    saveState()
+  }
+
   function addHealthRecord(record) {
     const newId = healthRecords.value.length ? Math.max(...healthRecords.value.map(r => r.id)) + 1 : 1
     healthRecords.value.unshift({ ...record, id: newId })
@@ -167,6 +172,7 @@ export const useAnimalStore = defineStore('animal', () => {
     addAnimal,
     updateAnimal,
     deleteAnimal,
+    deleteAnimals,
     addHealthRecord,
     updateHealthRecord,
     deleteHealthRecord,

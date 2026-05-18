@@ -30,10 +30,25 @@
         <div class="card-header">
           <span class="title">动物列表</span>
           <div class="header-actions">
-             <a-button v-if="userStore.isAdmin" type="primary" @click="openDialog()">
-               <template #icon><PlusOutlined /></template>
-               新增动物
-             </a-button>
+            <template v-if="userStore.isAdmin">
+              <a-button 
+                type="primary" 
+                danger 
+                :disabled="selectedRowKeys.length === 0" 
+                @click="handleBatchDelete"
+                style="margin-right: 8px;"
+              >
+                <template #icon><DeleteOutlined /></template>
+                批量删除 ({{ selectedRowKeys.length }})
+              </a-button>
+              <a-button @click="handleInvertSelect" style="margin-right: 8px;">
+                反选
+              </a-button>
+              <a-button type="primary" @click="openDialog()">
+                <template #icon><PlusOutlined /></template>
+                新增动物
+              </a-button>
+            </template>
           </div>
         </div>
       </template>
@@ -44,6 +59,7 @@
         :pagination="paginationConfig"
         :loading="loading"
         rowKey="id"
+        :rowSelection="userStore.isAdmin ? rowSelection : undefined"
         @change="handleTableChange"
       >
         <template #bodyCell="{ column, record }">
@@ -144,11 +160,11 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed, reactive, watch } from 'vue'
 import { useAnimalStore } from '../stores/animal'
 import { useUserStore } from '../stores/user'
 import { message, Modal } from 'ant-design-vue'
-import { SearchOutlined, ReloadOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import { SearchOutlined, ReloadOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons-vue'
 
 const animalStore = useAnimalStore()
 const userStore = useUserStore()
@@ -160,6 +176,8 @@ const pageSize = ref(10)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const loading = ref(false)
+const selectedRowKeys = ref([])
+const selectedRows = ref([])
 
 const form = reactive({
   id: null,
@@ -208,6 +226,28 @@ const columns = [
   { title: '上次体检', dataIndex: 'lastCheckup', key: 'lastCheckup', width: 120, align: 'center', sorter: (a, b) => new Date(a.lastCheckup) - new Date(b.lastCheckup) },
   ...(userStore.isAdmin ? [{ title: '操作', key: 'action', width: 150, fixed: 'right', align: 'center' }] : [])
 ]
+
+const rowSelection = {
+  selectedRowKeys: selectedRowKeys,
+  onChange: (newSelectedRowKeys, newSelectedRows) => {
+    selectedRowKeys.value = newSelectedRowKeys
+    selectedRows.value = newSelectedRows
+  },
+  onSelectAll: (selected, selectedRows, changeRows) => {
+    if (selected) {
+      selectedRowKeys.value = filteredAnimals.value.map(a => a.id)
+      selectedRows.value = [...filteredAnimals.value]
+    } else {
+      selectedRowKeys.value = []
+      selectedRows.value = []
+    }
+  }
+}
+
+watch([searchQuery, filterType], () => {
+  selectedRowKeys.value = []
+  selectedRows.value = []
+})
 
 const handleTableChange = (pagination) => {
   currentPage.value = pagination.current
@@ -278,6 +318,33 @@ const handleDelete = (id) => {
       message.success('删除成功')
     }
   })
+}
+
+const handleBatchDelete = () => {
+  if (selectedRowKeys.value.length === 0) {
+    message.warning('请先选择要删除的动物')
+    return
+  }
+  Modal.confirm({
+    title: '批量删除确认',
+    content: `确定要删除选中的 ${selectedRowKeys.value.length} 只动物吗？此操作不可恢复。`,
+    okText: '确定删除',
+    cancelText: '取消',
+    type: 'warning',
+    okButtonProps: { danger: true },
+    onOk: () => {
+      animalStore.deleteAnimals(selectedRowKeys.value)
+      message.success(`成功删除 ${selectedRowKeys.value.length} 只动物`)
+      selectedRowKeys.value = []
+      selectedRows.value = []
+    }
+  })
+}
+
+const handleInvertSelect = () => {
+  const currentIds = filteredAnimals.value.map(a => a.id)
+  selectedRowKeys.value = currentIds.filter(id => !selectedRowKeys.value.includes(id))
+  selectedRows.value = filteredAnimals.value.filter(a => selectedRowKeys.value.includes(a.id))
 }
 </script>
 
